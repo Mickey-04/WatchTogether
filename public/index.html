@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watch Together</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b0d12;color:#eef1f7}*{box-sizing:border-box}body{margin:0;padding:22px;max-width:1600px;margin-inline:auto}.top,.toolbar,.chat-head,.call-tools{display:flex;align-items:center;justify-content:space-between;gap:12px}.top{margin-bottom:18px}.top h1{font-size:22px;margin:0}.muted{color:#9299a8;font-size:13px}button,input{font:inherit;border:1px solid #343a49;border-radius:9px;padding:10px;background:#171b25;color:#f5f6fa}button{cursor:pointer}button:hover{background:#282f3e}.primary{background:#d9233b;border-color:#d9233b}.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}.player{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}.player video#video{width:100%;height:100%;object-fit:contain}.empty{position:absolute;color:#8991a2;pointer-events:none}.controls{display:flex;align-items:center;gap:9px;padding:12px 0}.controls input[type=range]{flex:1;min-width:40px;padding:0}.chat{background:#141822;border:1px solid #252b38;border-radius:14px;min-height:350px;display:flex;flex-direction:column;overflow:hidden}.chat-head{padding:13px;border-bottom:1px solid #252b38}.messages{padding:12px;flex:1;min-height:230px;max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:9px}.msg{background:#252c3a;padding:9px 11px;border-radius:12px;max-width:90%;overflow-wrap:anywhere}.mine{align-self:flex-end;background:#7e2032}.chat-send{display:flex;gap:8px;padding:10px;border-top:1px solid #252b38}.chat-send input{flex:1;min-width:0}.library{margin-top:24px}.toolbar{flex-wrap:wrap;margin-bottom:12px}.toolbar h2{font-size:17px;margin:0}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}.movie{background:#171b25;border:1px solid #292f3d;border-radius:11px;padding:12px;text-align:left;overflow-wrap:anywhere}.movie.active{border-color:#d9233b}.status{color:#e9bb74;min-height:20px;font-size:13px}.call{position:fixed;right:22px;bottom:22px;width:min(320px,42vw);background:#000;border:1px solid #424959;border-radius:12px;overflow:hidden;z-index:4}.call video{width:100%;display:block;max-height:220px;object-fit:cover}.call video#local{position:absolute;right:8px;top:8px;width:27%;border:1px solid #aaa;border-radius:7px}.call-tools{padding:8px;justify-content:center;background:#171b25}.hidden{display:none!important}@media(max-width:850px){body{padding:13px}.layout{grid-template-columns:1fr}.chat{min-height:280px}.messages{max-height:300px}.call{width:220px}}
+</style>
+</head>
+<body>
+<header class="top"><div><h1>🎬 Watch Together</h1><div class="muted">A private room for two</div></div><div class="toolbar"><span id="who" class="muted"></span><form method="post" action="/logout"><button>Log out</button></form></div></header>
+<main class="layout">
+<section>
+<div class="player"><video id="video" playsinline></video><div id="empty" class="empty">Choose a movie below to begin</div></div>
+<div class="controls"><button id="play">▶</button><span id="time" class="muted">0:00 / 0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><input id="volume" aria-label="Volume" type="range" min="0" max="1" step=".05" value="1" style="max-width:95px"><button id="fullscreen">⛶</button><button id="callBtn">📹 Call</button></div>
+<div class="status" id="status"></div>
+</section>
+<aside class="chat"><div class="chat-head"><strong>Live chat</strong><span class="muted">Real-time</span></div><div id="messages" class="messages"></div><form id="chatForm" class="chat-send"><input id="chatInput" maxlength="500" placeholder="Write a message…" autocomplete="off"><button class="primary">Send</button></form></aside>
+</main>
+<section class="library"><div class="toolbar"><h2>🎞 Movie library</h2><div><input id="file" type="file" accept=".mp4,.webm,.mkv,.avi,.mov"><button class="primary" id="upload">Upload</button></div></div><progress id="progress" max="100" value="0" style="width:100%" hidden></progress><div id="uploadStatus" class="status"></div><div id="gallery" class="gallery"></div></section>
+<div id="call" class="call hidden"><video id="remote" autoplay playsinline></video><video id="local" autoplay playsinline muted></video><div class="call-tools"><button id="mic">Mic</button><button id="camera">Camera</button><button id="hangup">Hang up</button></div></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $=id=>document.getElementById(id),socket=io(),video=$('video');let me='',current='',remoteAction=false,stream=null,pc=null,inCall=false,offerSent=false,pending=[];
+const say=t=>$('status').textContent=t;
+const fmt=n=>{n=Math.floor(n||0);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};
+function emitPlayer(action){if(!remoteAction)socket.emit('player',{action,time:video.currentTime,name:current})}
+function openMovie(name){current=name;video.src='/movie/'+encodeURIComponent(name);$('empty').classList.add('hidden');render();video.play().catch(()=>{});emitPlayer('load')}
+function render(){fetch('/api/movies').then(r=>r.json()).then(names=>{$('gallery').replaceChildren();if(!names.length){$('gallery').textContent='No movies yet — upload one above.';return}names.forEach(name=>{const b=document.createElement('button');b.className='movie'+(name===current?' active':'');b.textContent='▶  '+name.replace(/\.[^.]+$/,'');b.onclick=()=>openMovie(name);$('gallery').append(b)})}).catch(()=>say('Could not load movie library.'))}
+render();fetch('/api/me').then(r=>r.json()).then(d=>{$('who').textContent=d.id;me=d.id});
+socket.on('library',render);socket.on('notice',say);
+$('play').onclick=()=>video.paused?video.play():video.pause();
+video.addEventListener('play',()=>{ $('play').textContent='Ⅱ';emitPlayer('play')});
+video.addEventListener('pause',()=>{ $('play').textContent='▶';emitPlayer('pause')});
+video.addEventListener('loadedmetadata',()=>{$('empty').classList.add('hidden');updateTime()});
+function updateTime(){$('time').textContent=fmt(video.currentTime)+' / '+fmt(video.duration);if(video.duration&&!$('seek').matches(':active'))$('seek').value=video.currentTime/video.duration*1000}
+video.addEventListener('timeupdate',updateTime);
+$('seek').oninput=()=>{if(video.duration)video.currentTime=$('seek').value/1000*video.duration};
+video.addEventListener('seeked',()=>emitPlayer('seek'));
+$('volume').oninput=e=>video.volume=Number(e.target.value);
+$('fullscreen').onclick=()=>{const p=video.parentElement;if(document.fullscreenElement)document.exitFullscreen();else p.requestFullscreen?.()};
+socket.on('player',d=>{remoteAction=true;if(d.action==='load'&&d.name){current=d.name;video.src='/movie/'+encodeURIComponent(current);$('empty').classList.add('hidden');render()}else{if(Math.abs(video.currentTime-d.time)>.6)video.currentTime=d.time;if(d.action==='play')video.play().catch(()=>{});if(d.action==='pause')video.pause()}setTimeout(()=>remoteAction=false,700)});
+function addMessage(from,msg,mine=false){const el=document.createElement('div');el.className='msg'+(mine?' mine':'');el.textContent=(mine?'You':from)+': '+msg;$('messages').append(el);$('messages').scrollTop=$('messages').scrollHeight}
+$('chatForm').onsubmit=e=>{e.preventDefault();const m=$('chatInput').value.trim();if(!m)return;socket.emit('chat',m);addMessage(me,m,true);$('chatInput').value=''};
+socket.on('chat',d=>addMessage(d.from,d.msg));
+$('upload').onclick=()=>{const f=$('file').files[0];if(!f){$('uploadStatus').textContent='Choose a movie first.';return}const data=new FormData();data.append('movie',f);const x=new XMLHttpRequest();x.open('POST','/api/upload');$('progress').hidden=false;x.upload.onprogress=e=>{if(e.lengthComputable)$('progress').value=e.loaded/e.total*100};x.onload=()=>{$('uploadStatus').textContent=x.responseText;$('progress').hidden=true;$('progress').value=0};x.onerror=()=>{$('uploadStatus').textContent='Upload failed.';$('progress').hidden=true};$('uploadStatus').textContent='Uploading…';x.send(data)};
+const signal=d=>socket.emit('signal',d);
+function makePeer(){if(pc)pc.close();pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});offerSent=false;pending=[];stream.getTracks().forEach(t=>pc.addTrack(t,stream));pc.ontrack=e=>$('remote').srcObject=e.streams[0];pc.onicecandidate=e=>{if(e.candidate)signal({t:'ice',c:e.candidate})};pc.onconnectionstatechange=()=>{if(pc?.connectionState==='failed')say('Call failed to connect. Your network may need a TURN server.')}}
+async function startCall(){try{stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true})}catch(e){say('Allow camera and microphone access to start a call.');return}inCall=true;$('call').classList.remove('hidden');$('local').srcObject=stream;makePeer();signal({t:'join'});$('callBtn').textContent='In call'}
+function endCall(){signal({t:'leave'});pc?.close();pc=null;stream?.getTracks().forEach(t=>t.stop());stream=null;$('remote').srcObject=null;$('local').srcObject=null;$('call').classList.add('hidden');inCall=false;$('callBtn').textContent='📹 Call'}
+async function maybeOffer(other){if(!inCall||!pc||offerSent||!(me<other))return;offerSent=true;const o=await pc.createOffer();await pc.setLocalDescription(o);signal({t:'offer',sdp:pc.localDescription})}
+async function flush(){for(const c of pending)await pc.addIceCandidate(c);pending=[]}
+socket.on('signal',async({from,data})=>{try{if(data.t==='join'){if(inCall){signal({t:'here'});await maybeOffer(from)}}else if(data.t==='here')await maybeOffer(from);else if(data.t==='offer'&&inCall){await pc.setRemoteDescription(data.sdp);await flush();const a=await pc.createAnswer();await pc.setLocalDescription(a);signal({t:'answer',sdp:pc.localDescription})}else if(data.t==='answer'&&pc){await pc.setRemoteDescription(data.sdp);await flush()}else if(data.t==='ice'&&pc){if(pc.remoteDescription)await pc.addIceCandidate(data.c);else pending.push(data.c)}else if(data.t==='leave'&&inCall){$('remote').srcObject=null;makePeer()}}catch(e){console.error('WebRTC signalling error',e)}});
+$('callBtn').onclick=()=>inCall?endCall():startCall();$('hangup').onclick=endCall;
+$('mic').onclick=()=>{const t=stream?.getAudioTracks()[0];if(t)t.enabled=!t.enabled;$('mic').textContent=t?.enabled?'Mic':'Mic off'};
+$('camera').onclick=()=>{const t=stream?.getVideoTracks()[0];if(t)t.enabled=!t.enabled;$('camera').textContent=t?.enabled?'Camera':'Camera off'};
+socket.on('me',id=>{me=id;$('who').textContent=id});
+</script>
+</body></html>
