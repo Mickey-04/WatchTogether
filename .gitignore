@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Secrets and local account database
+.env
+users.json
+
+# Personal media and upload/conversion files
+movies/*
+!movies/.gitkeep
+uploads-tmp/*
+
+# Logs and OS/editor files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
