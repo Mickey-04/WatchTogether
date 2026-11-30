@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watch Together - Login</title>
+  <style>
+    body { background:#111; color:#eee; font-family:sans-serif; display:flex; justify-content:center; align-items:center; height:100vh; margin:0; }
+    form { background:#1d1d1d; padding:30px; border-radius:12px; display:flex; flex-direction:column; gap:12px; width:260px; }
+    input, button { padding:10px; border-radius:6px; border:none; font-size:16px; }
+    button { background:#e50914; color:#fff; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <form method="POST" action="/login">
+    <h2>Watch Together</h2>
+    <input name="id" placeholder="ID" autocomplete="username" required>
+    <input name="pass" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button type="submit">Login</button>
+  </form>
+</body>
+</html>
